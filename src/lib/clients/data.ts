@@ -56,7 +56,7 @@ export function clientToFormValues(c: Client): ClientFormValues {
     city: c.city ?? "",
     stateCode: c.state_code ?? "",
     pincode: c.pincode ?? "",
-    pan: c.pan,
+    pan: c.pan ?? "",
     aadhaar: "",
     gstin: c.gstin ?? "",
     tan: c.tan ?? "",

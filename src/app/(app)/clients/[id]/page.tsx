@@ -54,8 +54,13 @@ async function ClientDetail({ params }: { params: PageProps<"/clients/[id]">["pa
             <StatusBadge status={client.status} />
           </div>
           <p className="mt-1 text-sm text-muted">
-            {CLIENT_TYPE_LABELS[client.client_type]} · PAN{" "}
-            <span className="font-mono">{client.pan}</span>
+            {CLIENT_TYPE_LABELS[client.client_type]}
+            {client.pan && (
+              <>
+                {" "}
+                · PAN <span className="font-mono">{client.pan}</span>
+              </>
+            )}
           </p>
         </div>
         {canEdit(user) && (

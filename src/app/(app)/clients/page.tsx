@@ -130,7 +130,7 @@ async function ClientsList({ searchParams }: { searchParams: PageProps<"/clients
                     </Link>
                     <p className="text-xs text-muted">{CLIENT_TYPE_LABELS[c.client_type]}</p>
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs">{c.pan}</td>
+                  <td className="px-4 py-3 font-mono text-xs">{c.pan ?? "—"}</td>
                   <td className="px-4 py-3 font-mono text-xs">{c.gstin ?? "—"}</td>
                   <td className="px-4 py-3">
                     {c.services.length ? c.services.map((s) => SERVICE_LABELS[s]).join(", ") : "—"}

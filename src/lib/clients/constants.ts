@@ -88,7 +88,7 @@ export type Client = {
   city: string | null;
   state_code: string | null;
   pincode: string | null;
-  pan: string;
+  pan: string | null;
   aadhaar_last4: string | null;
   gstin: string | null;
   tan: string | null;

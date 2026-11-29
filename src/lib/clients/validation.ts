@@ -44,7 +44,7 @@ export type ClientWrite = {
   city: string | null;
   state_code: string | null;
   pincode: string | null;
-  pan: string;
+  pan: string | null;
   gstin: string | null;
   tan: string | null;
   services: Service[];
@@ -73,6 +73,62 @@ export function isValidGstinChecksum(gstin: string) {
     sum += Math.floor(product / 36) + (product % 36);
   }
   return GSTIN_CHARS[(36 - (sum % 36)) % 36] === gstin[14];
+}
+
+export const FIELD_LABELS: Record<keyof ClientFormValues, string> = {
+  clientType: "Client type",
+  name: "Legal name",
+  dateOfBirth: "Date of birth / incorporation",
+  email: "Email",
+  mobile: "Mobile",
+  addressLine: "Address",
+  city: "City",
+  stateCode: "State",
+  pincode: "PIN code",
+  pan: "PAN",
+  aadhaar: "Aadhaar",
+  gstin: "GSTIN",
+  tan: "TAN",
+  services: "Services",
+  assignedTo: "Assigned to",
+  status: "Status",
+  notes: "Notes",
+};
+
+/** Fields a draft needs: the "Basic details" section of the form. */
+export const DRAFT_REQUIRED = ["clientType", "name", "dateOfBirth", "email", "mobile"] as const;
+
+/** Fields an active (fully onboarded) client needs, besides Aadhaar for individuals. */
+export const ONBOARD_REQUIRED = [
+  ...DRAFT_REQUIRED,
+  "pan",
+  "addressLine",
+  "city",
+  "stateCode",
+  "pincode",
+  "services",
+] as const;
+
+/**
+ * Which mandatory fields are still empty for the given status.
+ * Only checks presence; format checks happen in validateClient.
+ * Safe to use in the browser (enables/disables the form buttons) and on the server.
+ */
+export function missingRequired(
+  v: ClientFormValues,
+  level: "draft" | "active",
+  hasAadhaarOnFile: boolean,
+): (keyof ClientFormValues)[] {
+  const fields: readonly (keyof ClientFormValues)[] =
+    level === "active" ? ONBOARD_REQUIRED : DRAFT_REQUIRED;
+  const missing = fields.filter((k) => {
+    const value = v[k];
+    return Array.isArray(value) ? value.length === 0 : !value;
+  });
+  if (level === "active" && v.clientType === "individual" && !v.aadhaar && !hasAadhaarOnFile) {
+    missing.push("aadhaar");
+  }
+  return missing;
 }
 
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
@@ -119,48 +175,37 @@ export function validateClient(
     ? (v.status as ClientStatus)
     : "draft";
   const strict = status === "active";
-  const require = (key: keyof ClientFormValues, label: string) => {
-    if (strict && !v[key]) errors[key] = `${label} is required to onboard.`;
-  };
 
   const type = (CLIENT_TYPES as readonly string[]).includes(v.clientType)
     ? (v.clientType as ClientType)
     : null;
   if (!type) errors.clientType = "Choose a client type.";
 
-  if (!v.name) errors.name = "Enter the legal name as per PAN.";
-
-  // PAN
-  if (!v.pan) errors.pan = "PAN is required.";
-  else if (!PAN_RE.test(v.pan)) errors.pan = "PAN should look like ABCDE1234F.";
+  // PAN (required to onboard; checked below with the other mandatory fields)
+  if (!v.pan) {
+    // nothing to check yet
+  } else if (!PAN_RE.test(v.pan)) errors.pan = "PAN should look like ABCDE1234F.";
   else if (type && v.pan[3] !== PAN_HOLDER_CODE[type]) {
-    errors.pan = `The 4th character of a ${CLIENT_TYPE_LABELS[type]} PAN should be "${PAN_HOLDER_CODE[type]}".`;
+    const label = CLIENT_TYPE_LABELS[type];
+    const article = /^[AEIOU]/.test(label) ? "an" : "a";
+    errors.pan = `The 4th character of ${article} ${label} PAN should be "${PAN_HOLDER_CODE[type]}".`;
   }
 
   // Basic details
-  require("dateOfBirth", type === "individual" ? "Date of birth" : "Date of incorporation");
   if (v.dateOfBirth && v.dateOfBirth > opts.today) errors.dateOfBirth = "Date can't be in the future.";
 
-  require("email", "Email");
   if (v.email && !EMAIL_RE.test(v.email)) errors.email = "Enter a valid email address.";
 
-  require("mobile", "Mobile");
   if (v.mobile && !MOBILE_RE.test(v.mobile)) errors.mobile = "Enter a 10-digit Indian mobile number.";
 
   // Address
-  require("addressLine", "Address");
-  require("city", "City");
-  require("stateCode", "State");
   if (v.stateCode && !STATES.some((s) => s.code === v.stateCode)) errors.stateCode = "Choose a state.";
-  require("pincode", "PIN code");
   if (v.pincode && !PINCODE_RE.test(v.pincode)) errors.pincode = "Enter a 6-digit PIN code.";
 
   // Aadhaar (individuals): validated, then only the last 4 digits are kept.
   if (v.aadhaar) {
     if (type !== "individual") errors.aadhaar = "Aadhaar applies to individuals only.";
     else if (!AADHAAR_RE.test(v.aadhaar)) errors.aadhaar = "Enter the 12-digit Aadhaar number.";
-  } else if (strict && type === "individual" && !opts.hasAadhaarOnFile) {
-    errors.aadhaar = "Aadhaar is required to onboard an individual.";
   }
 
   // GSTIN
@@ -179,8 +224,18 @@ export function validateClient(
   const services = v.services.filter((s): s is Service =>
     (SERVICES as readonly string[]).includes(s),
   );
-  if (strict && services.length === 0) errors.services = "Choose at least one service.";
   if (v.assignedTo && !UUID_RE.test(v.assignedTo)) errors.assignedTo = "Choose a team member.";
+
+  // Mandatory fields: Basic details for a draft, everything for an active client.
+  // Format errors above take precedence.
+  for (const key of missingRequired(v, strict ? "active" : "draft", opts.hasAadhaarOnFile)) {
+    errors[key] ??=
+      key === "services"
+        ? "Choose at least one service."
+        : strict && !(DRAFT_REQUIRED as readonly string[]).includes(key)
+          ? `${FIELD_LABELS[key]} is required to onboard.`
+          : `${FIELD_LABELS[key]} is required.`;
+  }
 
   if (Object.keys(errors).length > 0 || !type) return { errors };
 
@@ -195,7 +250,7 @@ export function validateClient(
     city: orNull(v.city),
     state_code: orNull(v.stateCode),
     pincode: orNull(v.pincode),
-    pan: v.pan,
+    pan: orNull(v.pan),
     gstin: orNull(v.gstin),
     tan: orNull(v.tan),
     services,

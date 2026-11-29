@@ -4,7 +4,7 @@ How a new client is added to the system, from first contact to being ready for I
 
 > **Status:** Built, except document uploads (step 3), which are next.
 >
-> **Setup:** run [`supabase/migrations/20261201000000_create_clients.sql`](../supabase/migrations/20261201000000_create_clients.sql) in the Supabase SQL Editor (after the earlier migrations).
+> **Setup:** in the Supabase SQL Editor, run [`20261201000000_create_clients.sql`](../supabase/migrations/20261201000000_create_clients.sql) and then [`20261202000000_clients_pan_optional_for_drafts.sql`](../supabase/migrations/20261202000000_clients_pan_optional_for_drafts.sql) (after the earlier migrations).
 
 ## Using it
 
@@ -17,8 +17,8 @@ How a new client is added to the system, from first contact to being ready for I
 
 When adding a client there are two buttons:
 
-- **Onboard client** — saves the client as **Active**. Every required field below must be filled in.
-- **Save as draft** — only needs client type, name and PAN. Useful when details are still being collected; open the client later and choose **Complete onboarding**.
+- **Onboard client** — saves the client as **Active**. Every field marked `*` must be filled in; the button stays disabled until they are, and the form lists what's missing.
+- **Save as draft** — only needs the **Basic details** section: client type, legal name, date of birth / incorporation, email and mobile. PAN and everything else can be added later via **Complete onboarding**.
 
 Changing a client's status to **Active** on the edit page applies the same full checks.
 
@@ -48,12 +48,12 @@ Changing a client's status to **Active** on the edit page applies the same full 
 
 | Field | Required | Format check |
 | --- | --- | --- |
-| PAN | Yes | `AAAAA9999A` — 5 letters, 4 digits, 1 letter. The 4th letter must match the client type: P Individual, H HUF, F Firm/LLP, C Company, T Trust |
+| PAN | To onboard (optional for drafts) | `AAAAA9999A` — 5 letters, 4 digits, 1 letter. The 4th letter must match the client type: P Individual, H HUF, F Firm/LLP, C Company, T Trust |
 | Aadhaar | Individuals only | 12 digits. Only the last 4 digits are stored |
 | GSTIN | If GST-registered | 15 characters: 2-digit state code + PAN + entity number + `Z` + check digit. The app checks the check digit, that it contains the client's PAN, and that its state code matches the selected state |
 | TAN | If applicable | `AAAA99999A` |
 
-PAN (and GSTIN) must be unique, so the same client cannot be onboarded twice.
+PAN (and GSTIN) must be unique, so the same client cannot be onboarded twice. A draft may have no PAN yet; an active client must have one (also enforced in the database).
 
 ### Documents
 
@@ -74,7 +74,7 @@ PAN (and GSTIN) must be unique, so the same client cannot be onboarded twice.
 | `id` | `uuid` |
 | `client_type` | `text` |
 | `name` | `text` |
-| `pan` | `text`, unique |
+| `pan` | `text`, unique; nullable for drafts, required when active |
 | `gstin` | `text`, nullable |
 | `email`, `mobile` | `text` |
 | `date_of_birth` | `date` — date of incorporation for non-individuals |

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { buttonClass, FormMessage, inputClass } from "@/components/form";
 import {
   CLIENT_STATUS_LABELS,
@@ -12,7 +12,13 @@ import {
   SERVICES,
   STATES,
 } from "@/lib/clients/constants";
-import type { ClientFormValues, FieldErrors } from "@/lib/clients/validation";
+import {
+  FIELD_LABELS,
+  missingRequired,
+  readClientForm,
+  type ClientFormValues,
+  type FieldErrors,
+} from "@/lib/clients/validation";
 import { saveClient, type ClientFormState } from "./actions";
 
 export type StaffOption = { id: string; name: string };
@@ -35,13 +41,42 @@ export function ClientForm({ initial, staff, clientId, aadhaarLast4 }: Props) {
   const [clientType, setClientType] = useState(values.clientType);
   const isIndividual = clientType === "individual";
   const isEdit = Boolean(clientId);
+  const hasAadhaarOnFile = Boolean(aadhaarLast4);
+
+  // Track which mandatory fields are still empty, to enable/disable the buttons.
+  const formRef = useRef<HTMLFormElement>(null);
+  const check = (v: ClientFormValues) => ({
+    status: v.status,
+    active: missingRequired(v, "active", hasAadhaarOnFile),
+    draft: missingRequired(v, "draft", hasAadhaarOnFile),
+  });
+  const [missing, setMissing] = useState(() => check(values));
+  const recheck = () => {
+    if (formRef.current) setMissing(check(readClientForm(new FormData(formRef.current))));
+  };
+
+  // After a failed save the form is refilled from state.values; re-sync with it.
+  const [seenState, setSeenState] = useState(state);
+  if (state !== seenState) {
+    setSeenState(state);
+    setMissing(check(values));
+    setClientType(values.clientType);
+  }
+
+  /** In the edit form, the chosen status decides which fields are mandatory. */
+  const editLevel = missing.status === "active" ? "active" : "draft";
+  const describe = (fields: (keyof ClientFormValues)[]) =>
+    fields.map((f) => FIELD_LABELS[f]).join(", ");
 
   return (
-    <form action={action} className="space-y-6" noValidate>
+    <form ref={formRef} action={action} onChange={recheck} className="space-y-6" noValidate>
+      <p className="text-sm text-muted">
+        Fields marked <Req /> are required to onboard a client.
+      </p>
       {clientId && <input type="hidden" name="id" value={clientId} />}
 
       <Section title="Basic details">
-        <Input label="Client type" error={errors.clientType}>
+        <Input label="Client type" required error={errors.clientType}>
           <select
             name="clientType"
             defaultValue={values.clientType}
@@ -58,11 +93,12 @@ export function ClientForm({ initial, staff, clientId, aadhaarLast4 }: Props) {
             ))}
           </select>
         </Input>
-        <Input label="Legal name (as per PAN)" error={errors.name}>
+        <Input label="Legal name (as per PAN)" required error={errors.name}>
           <input name="name" defaultValue={values.name} className={inputClass} />
         </Input>
         <Input
           label={isIndividual || !clientType ? "Date of birth" : "Date of incorporation"}
+          required
           error={errors.dateOfBirth}
         >
           <input
@@ -72,10 +108,10 @@ export function ClientForm({ initial, staff, clientId, aadhaarLast4 }: Props) {
             className={inputClass}
           />
         </Input>
-        <Input label="Email" error={errors.email}>
+        <Input label="Email" required error={errors.email}>
           <input name="email" type="email" defaultValue={values.email} className={inputClass} />
         </Input>
-        <Input label="Mobile" hint="10 digits, without +91" error={errors.mobile}>
+        <Input label="Mobile" required hint="10 digits, without +91" error={errors.mobile}>
           <input
             name="mobile"
             type="tel"
@@ -87,7 +123,7 @@ export function ClientForm({ initial, staff, clientId, aadhaarLast4 }: Props) {
       </Section>
 
       <Section title="Address">
-        <Input label="Address" error={errors.addressLine} wide>
+        <Input label="Address" required error={errors.addressLine} wide>
           <textarea
             name="addressLine"
             rows={2}
@@ -95,10 +131,10 @@ export function ClientForm({ initial, staff, clientId, aadhaarLast4 }: Props) {
             className={inputClass}
           />
         </Input>
-        <Input label="City" error={errors.city}>
+        <Input label="City" required error={errors.city}>
           <input name="city" defaultValue={values.city} className={inputClass} />
         </Input>
-        <Input label="State" error={errors.stateCode}>
+        <Input label="State" required error={errors.stateCode}>
           <select name="stateCode" defaultValue={values.stateCode} className={inputClass}>
             <option value="">Choose…</option>
             {STATES.map((s) => (
@@ -108,7 +144,7 @@ export function ClientForm({ initial, staff, clientId, aadhaarLast4 }: Props) {
             ))}
           </select>
         </Input>
-        <Input label="PIN code" error={errors.pincode}>
+        <Input label="PIN code" required error={errors.pincode}>
           <input
             name="pincode"
             inputMode="numeric"
@@ -120,7 +156,7 @@ export function ClientForm({ initial, staff, clientId, aadhaarLast4 }: Props) {
       </Section>
 
       <Section title="Tax identifiers">
-        <Input label="PAN" hint="e.g. ABCDE1234F" error={errors.pan}>
+        <Input label="PAN" required hint="e.g. ABCDE1234F" error={errors.pan}>
           <input
             name="pan"
             maxLength={10}
@@ -131,6 +167,7 @@ export function ClientForm({ initial, staff, clientId, aadhaarLast4 }: Props) {
         {isIndividual && (
           <Input
             label="Aadhaar"
+            required={!hasAadhaarOnFile}
             hint={
               aadhaarLast4
                 ? `On file: XXXX XXXX ${aadhaarLast4}. Enter the full number only to change it.`
@@ -168,7 +205,10 @@ export function ClientForm({ initial, staff, clientId, aadhaarLast4 }: Props) {
 
       <Section title="Services & assignment">
         <fieldset className="text-sm">
-          <legend className="font-medium text-ink">Services</legend>
+          <legend className="font-medium text-ink">
+            Services
+            <Req />
+          </legend>
           <div className="mt-2 flex gap-6">
             {SERVICES.map((s) => (
               <label key={s} className="flex items-center gap-2 text-ink">
@@ -217,7 +257,11 @@ export function ClientForm({ initial, staff, clientId, aadhaarLast4 }: Props) {
 
       <div className="flex flex-wrap items-center gap-3">
         {isEdit ? (
-          <button type="submit" disabled={pending} className={buttonClass}>
+          <button
+            type="submit"
+            disabled={pending || missing[editLevel].length > 0}
+            className={`${buttonClass} disabled:cursor-not-allowed`}
+          >
             {pending ? "Saving…" : "Save changes"}
           </button>
         ) : (
@@ -226,8 +270,8 @@ export function ClientForm({ initial, staff, clientId, aadhaarLast4 }: Props) {
               type="submit"
               name="intent"
               value="active"
-              disabled={pending}
-              className={buttonClass}
+              disabled={pending || missing.active.length > 0}
+              className={`${buttonClass} disabled:cursor-not-allowed`}
             >
               {pending ? "Saving…" : "Onboard client"}
             </button>
@@ -235,8 +279,8 @@ export function ClientForm({ initial, staff, clientId, aadhaarLast4 }: Props) {
               type="submit"
               name="intent"
               value="draft"
-              disabled={pending}
-              className={secondaryButton}
+              disabled={pending || missing.draft.length > 0}
+              className={`${secondaryButton} disabled:cursor-not-allowed`}
             >
               Save as draft
             </button>
@@ -250,9 +294,23 @@ export function ClientForm({ initial, staff, clientId, aadhaarLast4 }: Props) {
         </Link>
         <FormMessage error={state.formError} />
       </div>
+      {/* New client: show what a draft needs first, then what onboarding needs. */}
+      <MissingHint
+        fields={isEdit ? missing[editLevel] : missing.draft.length ? missing.draft : missing.active}
+        describe={describe}
+        prefix={
+          isEdit
+            ? editLevel === "active"
+              ? "To save as Active, fill in"
+              : "To save, fill in"
+            : missing.draft.length
+              ? "To save a draft, fill in"
+              : "To onboard, fill in"
+        }
+      />
       {!isEdit && (
         <p className="text-xs text-muted">
-          A draft only needs client type, name and PAN; you can complete it later.
+          A draft only needs the Basic details section; you can complete the rest later.
         </p>
       )}
     </form>
@@ -273,17 +331,21 @@ function Input({
   hint,
   error,
   wide,
+  required,
   children,
 }: {
   label: string;
   hint?: string;
   error?: string;
   wide?: boolean;
+  /** Marks the field with * (required to onboard). */
+  required?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <label className={`block text-sm font-medium text-ink ${wide ? "sm:col-span-2" : ""}`}>
       {label}
+      {required && <Req />}
       {children}
       {error ? (
         <span className="mt-1 block text-xs font-normal text-red-700">{error}</span>
@@ -291,5 +353,33 @@ function Input({
         hint && <span className="mt-1 block text-xs font-normal text-muted">{hint}</span>
       )}
     </label>
+  );
+}
+
+function Req() {
+  return (
+    <>
+      <span className="ml-0.5 text-red-700" aria-hidden="true">
+        *
+      </span>
+      <span className="sr-only"> (required)</span>
+    </>
+  );
+}
+
+function MissingHint({
+  fields,
+  describe,
+  prefix,
+}: {
+  fields: (keyof ClientFormValues)[];
+  describe: (f: (keyof ClientFormValues)[]) => string;
+  prefix: string;
+}) {
+  if (fields.length === 0) return null;
+  return (
+    <p className="text-xs text-muted" aria-live="polite">
+      {prefix}: <span className="text-ink">{describe(fields)}</span>
+    </p>
   );
 }
