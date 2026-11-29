@@ -72,3 +72,8 @@ export async function requireAdmin(): Promise<CurrentUser> {
   if (user.role !== "admin") redirect("/dashboard");
   return user;
 }
+
+/** Admin and staff can create and edit records; viewers are read-only. */
+export function canEdit(user: CurrentUser) {
+  return user.role === "admin" || user.role === "staff";
+}

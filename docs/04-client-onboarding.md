@@ -2,7 +2,25 @@
 
 How a new client is added to the system, from first contact to being ready for ITR/GST work.
 
-> **Status:** Planned. The `/clients` page currently shows a placeholder.
+> **Status:** Built, except document uploads (step 3), which are next.
+>
+> **Setup:** run [`supabase/migrations/20261201000000_create_clients.sql`](../supabase/migrations/20261201000000_create_clients.sql) in the Supabase SQL Editor (after the earlier migrations).
+
+## Using it
+
+| Page | URL | Who |
+| --- | --- | --- |
+| Client list, with search by name / PAN / GSTIN and a status filter | `/clients` | Everyone |
+| Onboard a new client | `/clients/new` | Admin, Staff |
+| Client details | `/clients/[id]` | Everyone |
+| Edit a client / complete a draft | `/clients/[id]/edit` | Admin, Staff |
+
+When adding a client there are two buttons:
+
+- **Onboard client** — saves the client as **Active**. Every required field below must be filled in.
+- **Save as draft** — only needs client type, name and PAN. Useful when details are still being collected; open the client later and choose **Complete onboarding**.
+
+Changing a client's status to **Active** on the edit page applies the same full checks.
 
 ## Onboarding steps
 
@@ -23,19 +41,19 @@ How a new client is added to the system, from first contact to being ready for I
 | Name | Yes | Legal name as per PAN |
 | Date of birth / incorporation | Yes | |
 | Email | Yes | |
-| Mobile | Yes | 10-digit Indian mobile number |
-| Address | Yes | Including state (decides GST state code) |
+| Mobile | Yes | 10-digit Indian mobile number (a +91 or 0 prefix is removed) |
+| Address | Yes | Address, city, state (decides GST state code) and 6-digit PIN code |
 
 ### Tax identifiers
 
 | Field | Required | Format check |
 | --- | --- | --- |
-| PAN | Yes | `AAAAA9999A` — 5 letters, 4 digits, 1 letter |
-| Aadhaar | Individuals only | 12 digits. Store only the last 4 digits unless the full number is needed for filing |
-| GSTIN | If GST-registered | 15 characters: 2-digit state code + PAN + entity number + `Z` + check digit |
+| PAN | Yes | `AAAAA9999A` — 5 letters, 4 digits, 1 letter. The 4th letter must match the client type: P Individual, H HUF, F Firm/LLP, C Company, T Trust |
+| Aadhaar | Individuals only | 12 digits. Only the last 4 digits are stored |
+| GSTIN | If GST-registered | 15 characters: 2-digit state code + PAN + entity number + `Z` + check digit. The app checks the check digit, that it contains the client's PAN, and that its state code matches the selected state |
 | TAN | If applicable | `AAAA99999A` |
 
-PAN must be unique, so the same client cannot be onboarded twice.
+PAN (and GSTIN) must be unique, so the same client cannot be onboarded twice.
 
 ### Documents
 
@@ -47,7 +65,7 @@ PAN must be unique, so the same client cannot be onboarded twice.
 | Cancelled cheque / bank details | Refunds |
 | Previous year's ITR | ITR clients, where available |
 
-## Data model (proposed)
+## Data model
 
 **`clients`**
 
@@ -59,13 +77,18 @@ PAN must be unique, so the same client cannot be onboarded twice.
 | `pan` | `text`, unique |
 | `gstin` | `text`, nullable |
 | `email`, `mobile` | `text` |
-| `address`, `state` | `text` |
+| `date_of_birth` | `date` — date of incorporation for non-individuals |
+| `address_line`, `city`, `pincode` | `text` |
+| `state_code` | `text` — GST state code, e.g. `36` Telangana |
+| `aadhaar_last4`, `tan` | `text`, nullable |
+| `notes` | `text` |
+| `created_by` | `uuid` → `profiles.id` |
 | `services` | `text[]` — `itr`, `gst` |
 | `assigned_to` | `uuid` → `profiles.id` |
 | `status` | `text` — `draft`, `active`, `inactive` |
 | `created_at`, `updated_at` | `timestamptz` |
 
-**`client_documents`**
+**`client_documents`** (planned, with document uploads)
 
 | Column | Type |
 | --- | --- |
@@ -78,8 +101,9 @@ PAN must be unique, so the same client cannot be onboarded twice.
 
 ## Access
 
-- `admin` and `staff` can create and edit clients.
+- `admin` and `staff` can create and edit clients; only `admin` can delete (no delete button yet).
 - `viewer` can see clients but not change them.
+- These rules are enforced by Row Level Security in the database, as well as in the app.
 - Documents live in a **private** bucket and are only viewable through short-lived signed URLs.
 
 See [Authentication & Authorization](03-authentication-and-authorization.md) for roles.
