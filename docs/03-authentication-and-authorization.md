@@ -6,7 +6,7 @@ Who can sign in to the app, and what each person is allowed to do.
 
 ## Overview
 
-- **Authentication** uses Supabase Auth with email and password.
+- **Authentication** uses Supabase Auth: **Continue with Google**, or email and password.
 - **Accounts are invite-only.** The first admin is created in the Supabase dashboard; after that, admins invite everyone else from the **Team** page (`/team`).
 - **Roles** (`admin`, `staff`, `viewer`) live in the `profiles` table and can only be changed by server code that has checked the caller is an admin.
 
@@ -75,6 +75,24 @@ SUPABASE_SERVICE_ROLE_KEY=...
 
 Find it under **Project Settings → API Keys**. It bypasses all database security, so never prefix it with `NEXT_PUBLIC_` and never commit it.
 
+### 6. Enable Google sign-in
+
+**In Google Cloud Console** ([console.cloud.google.com](https://console.cloud.google.com)):
+
+1. Create a project (or pick an existing one).
+2. **APIs & Services → OAuth consent screen**: choose **External**, fill in the app name (Thakkar & Co.), support email and logo, and add the scopes `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile`. Publish the app ("In production") so anyone you invite can use it; these basic scopes don't need Google verification.
+3. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
+   - Application type: **Web application**
+   - **Authorized JavaScript origins**: your site URLs, e.g. `https://thakkar-co.vercel.app` and `http://localhost:3000`
+   - **Authorized redirect URIs**: `https://<project-ref>.supabase.co/auth/v1/callback` (copy the exact value from the Supabase Google provider page)
+4. Copy the **Client ID** and **Client secret**.
+
+**In Supabase**: **Authentication → Sign In / Providers → Google** → enable, paste the Client ID and Client secret, and save.
+
+Also make sure **Authentication → URL Configuration → Redirect URLs** includes `https://<your-domain>/**` and `http://localhost:3000/**`, because Google sign-in returns to `/auth/callback` on the app.
+
+**How it stays invite-only:** with public sign-up turned off (step 2), Google sign-in only works for emails that already have an account. Supabase links the Google login to the existing account when the emails match, so the person keeps their role. Anyone else is sent back to the login page with an error.
+
 ## Creating the first admin
 
 The app can't invite anyone until an admin exists, so the first one is created by hand.
@@ -88,7 +106,7 @@ The app can't invite anyone until an admin exists, so the first one is created b
    where id = (select id from auth.users where email = 'partner@example.com');
    ```
 
-3. They can now sign in at `/login` and change their password with **Forgot password?**.
+3. They can now sign in at `/login`, either with **Continue with Google** (if the email is a Google account) or with the password, which they can change with **Forgot password?**.
 
 Additional admins can be invited from the Team page with the role **Admin**.
 
@@ -97,7 +115,7 @@ Additional admins can be invited from the Team page with the role **Admin**.
 Admins see a **Team** link at the bottom of the sidebar.
 
 1. Fill in **Full name**, **Email** and **Role**, then click **Send invite**.
-2. The new member receives an email, clicks the link, sets a password on `/auth/set-password`, and is signed in.
+2. The new member receives an email, clicks the link, sets a password on `/auth/set-password`, and is signed in. If their invited email is a Google account, they can instead just use **Continue with Google** on the login page.
 3. Until they accept, the member's status shows **Invite pending**, with a **Resend invite** button.
 
 From the same page, admins can:
@@ -121,6 +139,7 @@ Safety rules, enforced on the server:
 | Current user | `src/lib/auth.ts` | `getCurrentUser()`, `requireUser()`, `requireAdmin()` — verify the user with Supabase and load their role |
 | Auth actions | `src/app/auth/actions.ts` | Sign in, sign out, request password reset, set password |
 | Email link handler | `src/app/auth/confirm/route.ts` | Verifies invite and reset links, then signs the user in |
+| Google sign-in | `signInWithGoogle` in `src/app/auth/actions.ts`, `src/app/auth/callback/route.ts` | Sends the user to Google, then exchanges the returned code for a session |
 | Team page | `src/app/(app)/team/` | Admin-only page and Server Actions for invites, roles and deactivation |
 | Admin client | `src/lib/supabase/admin.ts` | Service-role Supabase client; server-only |
 | Roles | `src/lib/roles.ts` | Role list and labels |
