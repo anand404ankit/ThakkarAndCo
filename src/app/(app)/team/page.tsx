@@ -22,6 +22,20 @@ export default function TeamPage() {
 
 async function TeamContent() {
   const me = await requireAdmin();
+
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return (
+      <div className="rounded-lg border border-line bg-white p-6 text-sm shadow-sm">
+        <p className="font-medium text-ink">Team management isn&apos;t set up yet</p>
+        <p className="mt-2 text-muted">
+          Add <code className="font-mono">SUPABASE_SERVICE_ROLE_KEY</code> (Supabase → Project
+          Settings → API Keys → secret key) to <code className="font-mono">.env.local</code> and to
+          Vercel&apos;s environment variables, then restart or redeploy.
+        </p>
+      </div>
+    );
+  }
+
   const members = await getMembers(me.id);
 
   return (

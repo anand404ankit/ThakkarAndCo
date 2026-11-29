@@ -26,7 +26,12 @@ Do these once per Supabase project (production, and staging if you add one).
 
 ### 1. Run the migration
 
-Open the Supabase dashboard → **SQL Editor**, paste the contents of [`supabase/migrations/20261111000000_create_profiles.sql`](../supabase/migrations/20261111000000_create_profiles.sql) and run it. Alternatively, with the Supabase CLI:
+Open the Supabase dashboard → **SQL Editor** and run each file in [`supabase/migrations/`](../supabase/migrations/) **in filename order**:
+
+1. [`20261111000000_create_profiles.sql`](../supabase/migrations/20261111000000_create_profiles.sql)
+2. [`20261130000000_grant_profiles_access.sql`](../supabase/migrations/20261130000000_grant_profiles_access.sql). Newer Supabase projects don't automatically let the app read tables created in SQL; without these grants, signing in sends you straight back to the login page.
+
+Alternatively, with the Supabase CLI:
 
 ```bash
 npx supabase link --project-ref <project-ref>

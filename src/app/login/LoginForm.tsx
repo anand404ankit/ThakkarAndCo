@@ -12,6 +12,8 @@ import {
 import { buttonClass, Field, FormMessage, inputClass } from "@/components/form";
 
 const ERRORS: Record<string, string> = {
+  access:
+    "You're signed in, but your account doesn't have access yet (no active profile). Ask an admin to check the Team page.",
   link: "That link is invalid or has expired. Ask an admin to resend it.",
   google:
     "Google sign-in didn't work. Only invited team members can sign in — use the Google account for the email you were invited with.",
